@@ -1,0 +1,15 @@
+name: EternalWinter
+version: 1.0.0
+main: me.eternalwinter.EternalWinter
+api-version: '1.20'
+author: ilhamaditya101
+description: Per-world winter and safe gradual thaw for Paper 1.20.1.
+commands:
+  winter:
+    description: Manage EternalWinter per world.
+    usage: /winter <on|off|world|targetworld|status>
+    permission: eternalwinter.admin
+permissions:
+  eternalwinter.admin:
+    description: Allows managing winter in any world.
+    default: op
