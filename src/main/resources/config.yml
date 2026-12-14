@@ -1,0 +1,14 @@
+# EternalWinter - Paper 1.20.1
+# Only already-loaded chunks are sampled. The plugin does not force-load chunks.
+winter:
+  # Number of surface columns sampled per enabled world per cycle.
+  columns-per-cycle: 24
+  # How often the plugin samples loaded chunks (ticks; 20 ticks = 1 second).
+  cycle-ticks: 60
+  # Number of recorded block changes restored per thaw cycle.
+  thaw-blocks-per-cycle: 80
+  thaw-cycle-ticks: 20
+  # Freeze exposed source water found at the surface.
+  freeze-surface-water: true
+  # Add snow only above solid blocks when the target block is air.
+  place-snow: true
