@@ -6,6 +6,7 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.Levelled;
+import org.bukkit.block.data.type.Snow;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -90,6 +91,18 @@ public final class WinterManager {
                 if (y < world.getMinHeight() || y >= world.getMaxHeight() - 1) continue;
 
                 Block surface = world.getBlockAt(x, y, z);
+                // Increase only snow layers previously placed by this plugin.
+                String surfaceId = id(world.getName(), x, y, z);
+                if (surface.getType() == Material.SNOW && changes.containsKey(surfaceId)
+                        && changes.get(surfaceId).placedType.equals(Material.SNOW.name())
+                        && surface.getBlockData() instanceof Snow snow) {
+                    if (snow.getLayers() < snow.getMaximumLayers()) {
+                        snow.setLayers(snow.getLayers() + 1);
+                        surface.setBlockData(snow, false);
+                    }
+                    continue;
+                }
+
                 if (plugin.getConfig().getBoolean("winter.freeze-surface-water", true)
                         && surface.getType() == Material.WATER
                         && isSourceWater(surface)) {
