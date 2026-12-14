@@ -1,0 +1,253 @@
+package me.eternalwinter;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.Levelled;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.*;
+
+public final class WinterManager {
+    private final JavaPlugin plugin;
+    private final File dataFile;
+    private YamlConfiguration data;
+    private final Set<String> winterWorlds = new HashSet<>();
+    private final Set<String> thawingWorlds = new HashSet<>();
+    private final LinkedHashMap<String, Change> changes = new LinkedHashMap<>();
+    private final Random random = new Random();
+    private BukkitTask winterTask;
+    private BukkitTask thawTask;
+
+    public WinterManager(JavaPlugin plugin) {
+        this.plugin = plugin;
+        this.dataFile = new File(plugin.getDataFolder(), "data.yml");
+        loadData();
+        startTasks();
+    }
+
+    public boolean isWinter(String worldName) {
+        return winterWorlds.contains(worldName.toLowerCase(Locale.ROOT));
+    }
+
+    public boolean isThawing(String worldName) {
+        return thawingWorlds.contains(worldName.toLowerCase(Locale.ROOT));
+    }
+
+    public void enable(World world) {
+        String name = key(world.getName());
+        thawingWorlds.remove(name);
+        winterWorlds.add(name);
+        saveData();
+    }
+
+    public void disable(World world) {
+        String name = key(world.getName());
+        winterWorlds.remove(name);
+        if (hasChanges(name)) {
+            thawingWorlds.add(name);
+        } else {
+            thawingWorlds.remove(name);
+        }
+        saveData();
+    }
+
+    public int getTrackedBlockCount(String worldName) {
+        int count = 0;
+        for (Change change : changes.values()) {
+            if (change.worldName.equalsIgnoreCase(worldName)) count++;
+        }
+        return count;
+    }
+
+    private void startTasks() {
+        long cycle = Math.max(20L, plugin.getConfig().getLong("winter.cycle-ticks", 60L));
+        long thawCycle = Math.max(1L, plugin.getConfig().getLong("winter.thaw-cycle-ticks", 20L));
+        winterTask = Bukkit.getScheduler().runTaskTimer(plugin, this::winterCycle, cycle, cycle);
+        thawTask = Bukkit.getScheduler().runTaskTimer(plugin, this::thawCycle, thawCycle, thawCycle);
+    }
+
+    private void winterCycle() {
+        if (winterWorlds.isEmpty()) return;
+        int columns = Math.max(1, plugin.getConfig().getInt("winter.columns-per-cycle", 24));
+        for (String worldName : new HashSet<>(winterWorlds)) {
+            World world = Bukkit.getWorld(worldName);
+            if (world == null) continue;
+            Chunk[] loaded = world.getLoadedChunks();
+            if (loaded.length == 0) continue;
+
+            for (int i = 0; i < columns; i++) {
+                Chunk chunk = loaded[random.nextInt(loaded.length)];
+                int x = (chunk.getX() << 4) + random.nextInt(16);
+                int z = (chunk.getZ() << 4) + random.nextInt(16);
+                int y = world.getHighestBlockYAt(x, z);
+                if (y < world.getMinHeight() || y >= world.getMaxHeight() - 1) continue;
+
+                Block surface = world.getBlockAt(x, y, z);
+                if (plugin.getConfig().getBoolean("winter.freeze-surface-water", true)
+                        && surface.getType() == Material.WATER
+                        && isSourceWater(surface)) {
+                    recordAndSet(surface, Material.ICE);
+                    continue;
+                }
+
+                if (!plugin.getConfig().getBoolean("winter.place-snow", true)) continue;
+                Block above = world.getBlockAt(x, y + 1, z);
+                if (above.getType() == Material.AIR && surface.getType().isSolid()) {
+                    recordAndSet(above, Material.SNOW);
+                }
+            }
+        }
+    }
+
+    private boolean isSourceWater(Block block) {
+        if (!(block.getBlockData() instanceof Levelled levelled)) return true;
+        return levelled.getLevel() == 0;
+    }
+
+    private void recordAndSet(Block block, Material placedType) {
+        if (block.getType() != Material.AIR && placedType == Material.SNOW) return;
+        if (placedType == Material.ICE && block.getType() != Material.WATER) return;
+
+        String id = id(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
+        if (changes.containsKey(id)) return;
+
+        Change change = new Change(block.getWorld().getName(), block.getX(), block.getY(),
+                block.getZ(), block.getType().name(), placedType.name());
+        changes.put(id, change);
+        block.setType(placedType, false);
+    }
+
+    private void thawCycle() {
+        if (thawingWorlds.isEmpty() || changes.isEmpty()) return;
+        int budget = Math.max(1, plugin.getConfig().getInt("winter.thaw-blocks-per-cycle", 80));
+        Iterator<Map.Entry<String, Change>> iterator = changes.entrySet().iterator();
+        Set<String> completedWorlds = new HashSet<>();
+        int processed = 0;
+
+        while (iterator.hasNext() && processed < budget) {
+            Map.Entry<String, Change> entry = iterator.next();
+            Change change = entry.getValue();
+            String worldKey = key(change.worldName);
+            if (!thawingWorlds.contains(worldKey)) continue;
+
+            World world = Bukkit.getWorld(change.worldName);
+            if (world == null) continue;
+            if (!world.isChunkLoaded(change.x >> 4, change.z >> 4)) continue;
+
+            Block block = world.getBlockAt(change.x, change.y, change.z);
+            Material placed;
+            Material original;
+            try {
+                placed = Material.valueOf(change.placedType);
+                original = Material.valueOf(change.originalType);
+            } catch (IllegalArgumentException ex) {
+                iterator.remove();
+                processed++;
+                continue;
+            }
+
+            // Restore only if the block still contains the exact block placed by this plugin.
+            // Player edits made after winter activation are therefore left untouched.
+            if (block.getType() == placed) {
+                block.setType(original, false);
+            }
+            iterator.remove();
+            processed++;
+
+            if (!hasChanges(worldKey)) completedWorlds.add(worldKey);
+        }
+
+        for (String worldName : completedWorlds) {
+            if (!hasChanges(worldName)) thawingWorlds.remove(worldName);
+        }
+        if (processed > 0 || !completedWorlds.isEmpty()) saveData();
+    }
+
+    private boolean hasChanges(String worldName) {
+        for (Change change : changes.values()) {
+            if (key(change.worldName).equals(key(worldName))) return true;
+        }
+        return false;
+    }
+
+    private void loadData() {
+        if (!plugin.getDataFolder().exists()) plugin.getDataFolder().mkdirs();
+        data = YamlConfiguration.loadConfiguration(dataFile);
+        for (String name : data.getStringList("winter-worlds")) winterWorlds.add(key(name));
+        for (String name : data.getStringList("thawing-worlds")) thawingWorlds.add(key(name));
+
+        for (Map<?, ?> map : data.getMapList("changes")) {
+            try {
+                Change change = new Change(
+                        String.valueOf(map.get("world")),
+                        Integer.parseInt(String.valueOf(map.get("x"))),
+                        Integer.parseInt(String.valueOf(map.get("y"))),
+                        Integer.parseInt(String.valueOf(map.get("z"))),
+                        String.valueOf(map.get("original")),
+                        String.valueOf(map.get("placed"))
+                );
+                changes.put(id(change.worldName, change.x, change.y, change.z), change);
+            } catch (RuntimeException ignored) {
+                plugin.getLogger().warning("Skipped one invalid saved block-change entry.");
+            }
+        }
+    }
+
+    private void saveData() {
+        data.set("winter-worlds", new ArrayList<>(winterWorlds));
+        data.set("thawing-worlds", new ArrayList<>(thawingWorlds));
+        List<Map<String, Object>> serialized = new ArrayList<>();
+        for (Change change : changes.values()) {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("world", change.worldName);
+            map.put("x", change.x);
+            map.put("y", change.y);
+            map.put("z", change.z);
+            map.put("original", change.originalType);
+            map.put("placed", change.placedType);
+            serialized.add(map);
+        }
+        data.set("changes", serialized);
+        try {
+            data.save(dataFile);
+        } catch (IOException ex) {
+            plugin.getLogger().severe("Could not save data.yml: " + ex.getMessage());
+        }
+    }
+
+    private String id(String world, int x, int y, int z) {
+        return key(world) + "|" + x + "|" + y + "|" + z;
+    }
+
+    private String key(String value) {
+        return value.toLowerCase(Locale.ROOT);
+    }
+
+    public void shutdown() {
+        if (winterTask != null) winterTask.cancel();
+        if (thawTask != null) thawTask.cancel();
+        saveData();
+    }
+
+    private static final class Change {
+        private final String worldName;
+        private final int x, y, z;
+        private final String originalType, placedType;
+
+        private Change(String worldName, int x, int y, int z, String originalType, String placedType) {
+            this.worldName = worldName;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.originalType = originalType;
+            this.placedType = placedType;
+        }
+    }
+}
