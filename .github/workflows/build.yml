@@ -1,0 +1,28 @@
+name: Build EternalWinter
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Build with Maven
+        run: mvn -B package --file pom.xml
+      - name: Upload plugin JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: EternalWinter-1.20.1
+          path: target/EternalWinter-1.20.1.jar
