@@ -31,7 +31,7 @@ final class BackgroundChunkScanner {
         this.cursor = Math.max(0, plugin.getConfig().getInt("scan.cursor", 0));
         this.centerChunkX = plugin.getConfig().getInt("scan.center-chunk-x", 0);
         this.centerChunkZ = plugin.getConfig().getInt("scan.center-chunk-z", 0);
-        this.task = org.bukkit.Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 1L);
+        this.task = org.bukkit.Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
     }
 
     void setRadius(World world, int radius) {
@@ -82,39 +82,44 @@ final class BackgroundChunkScanner {
             waitingForChunk = false;
             cursor++;
             unsavedSteps++;
-            if (unsavedSteps >= 16) saveState();
+            if (unsavedSteps >= 256) saveState();
             return;
         }
 
         int radiusChunks = (int) Math.ceil(radiusBlocks / 16.0);
         int width = radiusChunks * 2 + 1;
         long total = (long) width * width;
+
+        // Skip large runs of ungenerated coordinates cheaply, but load at most one generated chunk per interval.
+        for (int checked = 0; checked < 512 && cursor < total; checked++) {
+            int offsetX = cursor % width - radiusChunks;
+            int offsetZ = cursor / width - radiusChunks;
+            int chunkX = centerChunkX + offsetX;
+            int chunkZ = centerChunkZ + offsetZ;
+
+            if (!world.isChunkGenerated(chunkX, chunkZ)) {
+                cursor++;
+                unsavedSteps++;
+                if (unsavedSteps >= 256) saveState();
+                continue;
+            }
+
+            currentX = chunkX;
+            currentZ = chunkZ;
+            currentWasLoaded = world.isChunkLoaded(chunkX, chunkZ);
+            Chunk chunk = world.getChunkAt(chunkX, chunkZ);
+            manager.enqueueForScan(chunk);
+            waitingForChunk = true;
+            return;
+        }
+
         if (cursor >= total) {
             active = false;
             saveState();
             plugin.getLogger().info("Background winter scan completed for " + worldName + ".");
-            return;
+        } else if (unsavedSteps > 0) {
+            saveState();
         }
-
-        int offsetX = cursor % width - radiusChunks;
-        int offsetZ = cursor / width - radiusChunks;
-        int chunkX = centerChunkX + offsetX;
-        int chunkZ = centerChunkZ + offsetZ;
-
-        // Never generate new terrain: only visit chunks TerraformGenerator (or another generator) already created.
-        if (!world.isChunkGenerated(chunkX, chunkZ)) {
-            cursor++;
-            unsavedSteps++;
-            if (unsavedSteps >= 16) saveState();
-            return;
-        }
-
-        currentX = chunkX;
-        currentZ = chunkZ;
-        currentWasLoaded = world.isChunkLoaded(chunkX, chunkZ);
-        Chunk chunk = world.getChunkAt(chunkX, chunkZ);
-        manager.enqueueForScan(chunk);
-        waitingForChunk = true;
     }
 
     private void saveState() {
