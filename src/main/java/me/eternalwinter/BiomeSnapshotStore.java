@@ -125,7 +125,7 @@ final class BiomeSnapshotStore {
     }
 
     CompletableFuture<List<String>> loadEnabledWorlds() {
-        return ready.thenApplyAsync(() -> {
+        return ready.thenApplyAsync(ignored -> {
             List<String> result = new ArrayList<>();
             try (PreparedStatement statement = connection.prepareStatement(
                     "SELECT world FROM world_state WHERE enabled=1");
@@ -154,7 +154,7 @@ final class BiomeSnapshotStore {
     }
 
     CompletableFuture<List<String>> loadStormWorlds() {
-        return ready.thenApplyAsync(() -> {
+        return ready.thenApplyAsync(ignored -> {
             List<String> result = new ArrayList<>();
             try (PreparedStatement statement = connection.prepareStatement(
                     "SELECT world FROM storm_state WHERE enabled=1");
@@ -168,7 +168,7 @@ final class BiomeSnapshotStore {
     }
 
     CompletableFuture<Integer> countWorld(String world) {
-        return ready.thenApplyAsync(() -> {
+        return ready.thenApplyAsync(ignored -> {
             try (PreparedStatement statement = connection.prepareStatement(
                     "SELECT COUNT(*) FROM biome_snapshots WHERE world=?")) {
                 statement.setString(1, world.toLowerCase(java.util.Locale.ROOT));
