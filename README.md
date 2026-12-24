@@ -55,3 +55,18 @@ GitHub Actions builds both targets independently.
 ## Data
 
 Original biome snapshots and per-world winter/storm states are stored in `plugins/EternalWinter/biomes.db`. Back up the plugin data folder before upgrading or testing a development build.
+
+
+## Background winter scan
+
+The background scanner can convert already-generated chunks while no players are online. It temporarily loads one existing chunk at a time, applies the biome change, then unloads it again if it was not loaded before. It checks `World#isChunkGenerated` first and never intentionally generates new terrain.
+
+Commands (run from the target world in-game):
+
+- `/winter on` — enable winter for the current world.
+- `/winter scan radius 2000` — set a 2,000-block radius around the world spawn (approximately a 4,000 × 4,000 block square).
+- `/winter scan start` — begin or restart the scan from the beginning.
+- `/winter scan pause` — pause and save progress.
+- `/winter scan status` — display scan progress.
+
+The scanner resumes an active scan after restart. Scan progress is checkpointed periodically in `config.yml`; after an unexpected shutdown, at most a small number of already-processed coordinates may be revisited. Biome snapshots remain protected by the SQLite store's insert-if-absent behavior.
