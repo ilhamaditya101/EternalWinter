@@ -42,6 +42,8 @@ final class BiomeSnapshotStore {
                             "ON biome_snapshots(world, x, z)");
                     statement.execute("CREATE TABLE IF NOT EXISTS world_state (" +
                             "world TEXT PRIMARY KEY, enabled INTEGER NOT NULL)");
+                    statement.execute("CREATE TABLE IF NOT EXISTS storm_state (" +
+                            "world TEXT PRIMARY KEY, enabled INTEGER NOT NULL)");
                 }
             } catch (SQLException exception) {
                 throw new IllegalStateException("Could not initialize biome database", exception);
@@ -131,6 +133,35 @@ final class BiomeSnapshotStore {
                 while (rows.next()) result.add(rows.getString(1));
             } catch (SQLException exception) {
                 throw new IllegalStateException("Could not load world states", exception);
+            }
+            return result;
+        }, executor);
+    }
+
+
+    CompletableFuture<Void> setStormEnabled(String world, boolean enabled) {
+        return ready.thenRunAsync(() -> {
+            String sql = "INSERT INTO storm_state(world,enabled) VALUES(?,?) " +
+                    "ON CONFLICT(world) DO UPDATE SET enabled=excluded.enabled";
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, world.toLowerCase(java.util.Locale.ROOT));
+                statement.setInt(2, enabled ? 1 : 0);
+                statement.executeUpdate();
+            } catch (SQLException exception) {
+                throw new IllegalStateException("Could not save snowstorm state", exception);
+            }
+        }, executor);
+    }
+
+    CompletableFuture<List<String>> loadStormWorlds() {
+        return ready.thenApplyAsync(() -> {
+            List<String> result = new ArrayList<>();
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT world FROM storm_state WHERE enabled=1");
+                 ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) result.add(rows.getString(1));
+            } catch (SQLException exception) {
+                throw new IllegalStateException("Could not load snowstorm states", exception);
             }
             return result;
         }, executor);
