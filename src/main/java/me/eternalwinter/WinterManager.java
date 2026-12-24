@@ -71,8 +71,6 @@ public final class WinterManager implements Listener {
     }
 
     private void applyInfiniteSnowfall(World world) {
-        world.setThundering(false);
-        world.setThunderDuration(0);
         world.setStorm(true);
         world.setWeatherDuration(Integer.MAX_VALUE);
     }
@@ -116,8 +114,7 @@ public final class WinterManager implements Listener {
     private void maintainInfiniteSnowfall() {
         for (String worldName : new HashSet<>(infiniteSnowfallWorlds)) {
             World world = Bukkit.getWorld(worldName);
-            if (world != null && (!world.hasStorm() || world.isThundering()
-                    || world.getWeatherDuration() < 20)) {
+            if (world != null && (!world.hasStorm() || world.getWeatherDuration() < 20)) {
                 applyInfiniteSnowfall(world);
             }
         }
