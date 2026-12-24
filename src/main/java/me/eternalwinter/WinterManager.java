@@ -40,17 +40,27 @@ public final class WinterManager implements Listener {
         Bukkit.getPluginManager().registerEvents(this, plugin);
 
         store.ready().thenCompose(ignored -> store.loadEnabledWorlds())
-                .whenComplete((worlds, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
+                .thenCombine(store.loadStormWorlds(), (worlds, storms) -> {
+                    List<List<String>> result = new ArrayList<>();
+                    result.add(worlds);
+                    result.add(storms);
+                    return result;
+                }).whenComplete((states, failure) -> Bukkit.getScheduler().runTask(plugin, () -> {
                     if (failure != null) {
                         plugin.getLogger().severe("Could not load EternalWinter database: " + rootMessage(failure));
                         return;
                     }
-                    for (String name : worlds) {
-                        winterWorlds.add(key(name));
-                        World world = Bukkit.getWorld(name);
-                        if (world != null) enqueueLoadedChunks(world);
-                    }
+                    for (String name : states.get(0)) winterWorlds.add(key(name));
+                    for (String name : states.get(1)) infiniteSnowfallWorlds.add(key(name));
                     ready = true;
+                    for (World world : Bukkit.getWorlds()) {
+                        if (isWinter(world.getName())) {
+                            enqueueLoadedChunks(world);
+                            if (hasInfiniteSnowfall(world.getName())) applySnowstorm(world);
+                        } else {
+                            enqueueLoadedChunks(world);
+                        }
+                    }
                 }));
 
         processorTask = Bukkit.getScheduler().runTaskTimer(plugin, this::processQueue, 1L, 1L);
@@ -82,6 +92,10 @@ public final class WinterManager implements Listener {
             world.setWeatherDuration(0);
             world.setThunderDuration(0);
         }
+        store.setStormEnabled(name, enabled).exceptionally(failure -> {
+            plugin.getLogger().severe("Could not save snowstorm state: " + rootMessage(failure));
+            return null;
+        });
     }
 
     public void enable(World world) {
