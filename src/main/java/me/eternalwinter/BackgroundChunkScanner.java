@@ -134,7 +134,7 @@ final class BackgroundChunkScanner {
     }
 
     void shutdown() {
-        active = false;
+        // Preserve the active flag so an in-progress scan resumes after the next server startup.
         saveState();
         task.cancel();
     }
