@@ -21,10 +21,12 @@ public final class WinterManager {
     private YamlConfiguration data;
     private final Set<String> winterWorlds = new HashSet<>();
     private final Set<String> thawingWorlds = new HashSet<>();
+    private final Set<String> infiniteSnowfallWorlds = new HashSet<>();
     private final LinkedHashMap<String, Change> changes = new LinkedHashMap<>();
     private final Random random = new Random();
     private BukkitTask winterTask;
     private BukkitTask thawTask;
+    private BukkitTask snowfallTask;
 
     public WinterManager(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -39,6 +41,33 @@ public final class WinterManager {
 
     public boolean isThawing(String worldName) {
         return thawingWorlds.contains(worldName.toLowerCase(Locale.ROOT));
+    }
+
+    public boolean hasInfiniteSnowfall(String worldName) {
+        return infiniteSnowfallWorlds.contains(key(worldName));
+    }
+
+    public void setInfiniteSnowfall(World world, boolean enabled) {
+        String name = key(world.getName());
+        if (enabled) {
+            infiniteSnowfallWorlds.add(name);
+            applyInfiniteSnowfall(world);
+        } else {
+            infiniteSnowfallWorlds.remove(name);
+            // Release the forced weather and let the world's normal weather cycle resume.
+            world.setWeatherDuration(0);
+            world.setThunderDuration(0);
+            world.setThundering(false);
+            world.setStorm(false);
+        }
+        saveData();
+    }
+
+    private void applyInfiniteSnowfall(World world) {
+        world.setThundering(false);
+        world.setThunderDuration(0);
+        world.setStorm(true);
+        world.setWeatherDuration(Integer.MAX_VALUE);
     }
 
     public void enable(World world) {
@@ -72,6 +101,17 @@ public final class WinterManager {
         long thawCycle = Math.max(1L, plugin.getConfig().getLong("winter.thaw-cycle-ticks", 20L));
         winterTask = Bukkit.getScheduler().runTaskTimer(plugin, this::winterCycle, cycle, cycle);
         thawTask = Bukkit.getScheduler().runTaskTimer(plugin, this::thawCycle, thawCycle, thawCycle);
+        snowfallTask = Bukkit.getScheduler().runTaskTimer(plugin, this::maintainInfiniteSnowfall, 1L, 20L);
+    }
+
+    private void maintainInfiniteSnowfall() {
+        for (String worldName : new HashSet<>(infiniteSnowfallWorlds)) {
+            World world = Bukkit.getWorld(worldName);
+            if (world != null && (!world.hasStorm() || world.isThundering()
+                    || world.getWeatherDuration() < 20)) {
+                applyInfiniteSnowfall(world);
+            }
+        }
     }
 
     private void winterCycle() {
@@ -195,6 +235,7 @@ public final class WinterManager {
         data = YamlConfiguration.loadConfiguration(dataFile);
         for (String name : data.getStringList("winter-worlds")) winterWorlds.add(key(name));
         for (String name : data.getStringList("thawing-worlds")) thawingWorlds.add(key(name));
+        for (String name : data.getStringList("infinite-snowfall-worlds")) infiniteSnowfallWorlds.add(key(name));
 
         for (Map<?, ?> map : data.getMapList("changes")) {
             try {
@@ -216,6 +257,7 @@ public final class WinterManager {
     private void saveData() {
         data.set("winter-worlds", new ArrayList<>(winterWorlds));
         data.set("thawing-worlds", new ArrayList<>(thawingWorlds));
+        data.set("infinite-snowfall-worlds", new ArrayList<>(infiniteSnowfallWorlds));
         List<Map<String, Object>> serialized = new ArrayList<>();
         for (Change change : changes.values()) {
             Map<String, Object> map = new LinkedHashMap<>();
@@ -246,6 +288,7 @@ public final class WinterManager {
     public void shutdown() {
         if (winterTask != null) winterTask.cancel();
         if (thawTask != null) thawTask.cancel();
+        if (snowfallTask != null) snowfallTask.cancel();
         saveData();
     }
 
