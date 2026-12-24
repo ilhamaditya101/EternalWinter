@@ -37,6 +37,21 @@ public final class WinterCommand implements CommandExecutor, TabCompleter {
         }
 
         String action = args[0].toLowerCase(Locale.ROOT);
+        if (action.equals("snowfall")) {
+            if (args.length != 3 || !args[1].equalsIgnoreCase("infinite")
+                    || !(args[2].equalsIgnoreCase("on") || args[2].equalsIgnoreCase("off"))) {
+                sender.sendMessage(ChatColor.RED + "Usage: /" + label + " snowfall infinite <on|off>");
+                return true;
+            }
+            World world = getSenderWorld(sender);
+            if (world == null) return true;
+            boolean enabled = args[2].equalsIgnoreCase("on");
+            manager.setInfiniteSnowfall(world, enabled);
+            sender.sendMessage(enabled
+                    ? ChatColor.AQUA + "Infinite snowfall enabled in " + ChatColor.WHITE + world.getName() + ChatColor.AQUA + "."
+                    : ChatColor.GRAY + "Infinite snowfall disabled in " + world.getName() + ". Normal weather cycle resumed.");
+            return true;
+        }
         if (action.equals("targetworld")) {
             if (args.length != 3) {
                 sender.sendMessage(ChatColor.RED + "Usage: /" + label + " targetworld <world> <on|off>");
@@ -124,11 +139,14 @@ public final class WinterCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(ChatColor.WHITE + "/" + label + " world on|off " + ChatColor.GRAY + "- current world");
         sender.sendMessage(ChatColor.WHITE + "/" + label + " targetworld <world> on|off " + ChatColor.GRAY + "- named world");
         sender.sendMessage(ChatColor.WHITE + "/" + label + " status [world]");
+        sender.sendMessage(ChatColor.WHITE + "/" + label + " snowfall infinite on|off " + ChatColor.GRAY + "- current world");
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) return filter(Arrays.asList("on", "off", "world", "targetworld", "status"), args[0]);
+        if (args.length == 1) return filter(Arrays.asList("on", "off", "world", "targetworld", "status", "snowfall"), args[0]);
+        if (args.length == 2 && args[0].equalsIgnoreCase("snowfall")) return filter(Arrays.asList("infinite"), args[1]);
+        if (args.length == 3 && args[0].equalsIgnoreCase("snowfall") && args[1].equalsIgnoreCase("infinite")) return filter(Arrays.asList("on", "off"), args[2]);
         if (args.length == 2 && args[0].equalsIgnoreCase("world")) return filter(Arrays.asList("on", "off"), args[1]);
         if (args.length == 2 && (args[0].equalsIgnoreCase("targetworld") || args[0].equalsIgnoreCase("status"))) {
             return filter(Bukkit.getWorlds().stream().map(World::getName).collect(Collectors.toList()), args[1]);
