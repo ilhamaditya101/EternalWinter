@@ -4,6 +4,10 @@ import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Biome;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.Levelled;
 import org.bukkit.block.data.type.Snow;
@@ -15,7 +19,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.*;
 
-public final class WinterManager {
+public final class WinterManager implements Listener {
     private final JavaPlugin plugin;
     private final File dataFile;
     private YamlConfiguration data;
@@ -23,6 +27,7 @@ public final class WinterManager {
     private final Set<String> thawingWorlds = new HashSet<>();
     private final Set<String> infiniteSnowfallWorlds = new HashSet<>();
     private final LinkedHashMap<String, Change> changes = new LinkedHashMap<>();
+    private final LinkedHashMap<String, BiomeChange> biomeChanges = new LinkedHashMap<>();
     private final Random random = new Random();
     private BukkitTask winterTask;
     private BukkitTask thawTask;
@@ -32,7 +37,9 @@ public final class WinterManager {
         this.plugin = plugin;
         this.dataFile = new File(plugin.getDataFolder(), "data.yml");
         loadData();
+        Bukkit.getPluginManager().registerEvents(this, plugin);
         startTasks();
+        Bukkit.getScheduler().runTask(plugin, this::restoreOrApplyLoadedChunks);
     }
 
     public boolean isWinter(String worldName) {
@@ -74,12 +81,14 @@ public final class WinterManager {
         String name = key(world.getName());
         thawingWorlds.remove(name);
         winterWorlds.add(name);
+        for (Chunk chunk : world.getLoadedChunks()) applyWinterBiome(chunk);
         saveData();
     }
 
     public void disable(World world) {
         String name = key(world.getName());
         winterWorlds.remove(name);
+        for (Chunk chunk : world.getLoadedChunks()) restoreBiome(chunk);
         if (hasChanges(name)) {
             thawingWorlds.add(name);
         } else {
@@ -112,6 +121,63 @@ public final class WinterManager {
                 applyInfiniteSnowfall(world);
             }
         }
+    }
+
+    private void restoreOrApplyLoadedChunks() {
+        for (World world : Bukkit.getWorlds()) {
+            for (Chunk chunk : world.getLoadedChunks()) {
+                if (isWinter(world.getName())) applyWinterBiome(chunk);
+                else restoreBiome(chunk);
+            }
+        }
+        saveData();
+    }
+
+    @EventHandler
+    public void onChunkLoad(ChunkLoadEvent event) {
+        Chunk chunk = event.getChunk();
+        if (isWinter(chunk.getWorld().getName())) applyWinterBiome(chunk);
+        else restoreBiome(chunk);
+        saveData();
+    }
+
+    private void applyWinterBiome(Chunk chunk) {
+        World world = chunk.getWorld();
+        int minY = world.getMinHeight();
+        int maxY = world.getMaxHeight();
+        int baseX = chunk.getX() << 4;
+        int baseZ = chunk.getZ() << 4;
+        for (int x = baseX; x < baseX + 16; x += 4) {
+            for (int z = baseZ; z < baseZ + 16; z += 4) {
+                for (int y = minY; y < maxY; y += 4) {
+                    String biomeKey = biomeId(world.getName(), x, y, z);
+                    Biome current = world.getBiome(x, y, z);
+                    if (!biomeChanges.containsKey(biomeKey)) {
+                        biomeChanges.put(biomeKey, new BiomeChange(world.getName(), x, y, z, current.name()));
+                    }
+                    if (current != Biome.SNOWY_PLAINS) world.setBiome(x, y, z, Biome.SNOWY_PLAINS);
+                }
+            }
+        }
+    }
+
+    private void restoreBiome(Chunk chunk) {
+        World world = chunk.getWorld();
+        Iterator<Map.Entry<String, BiomeChange>> iterator = biomeChanges.entrySet().iterator();
+        boolean changed = false;
+        while (iterator.hasNext()) {
+            BiomeChange biome = iterator.next().getValue();
+            if (!key(biome.worldName).equals(key(world.getName()))
+                    || (biome.x >> 4) != chunk.getX() || (biome.z >> 4) != chunk.getZ()) continue;
+            try {
+                world.setBiome(biome.x, biome.y, biome.z, Biome.valueOf(biome.originalBiome));
+            } catch (IllegalArgumentException ex) {
+                plugin.getLogger().warning("Skipped invalid saved biome '" + biome.originalBiome + "'.");
+            }
+            iterator.remove();
+            changed = true;
+        }
+        if (changed) saveData();
     }
 
     private void winterCycle() {
@@ -236,6 +302,17 @@ public final class WinterManager {
         for (String name : data.getStringList("winter-worlds")) winterWorlds.add(key(name));
         for (String name : data.getStringList("thawing-worlds")) thawingWorlds.add(key(name));
         for (String name : data.getStringList("infinite-snowfall-worlds")) infiniteSnowfallWorlds.add(key(name));
+        for (Map<?, ?> map : data.getMapList("biome-changes")) {
+            try {
+                BiomeChange change = new BiomeChange(String.valueOf(map.get("world")),
+                        Integer.parseInt(String.valueOf(map.get("x"))),
+                        Integer.parseInt(String.valueOf(map.get("y"))),
+                        Integer.parseInt(String.valueOf(map.get("z"))), String.valueOf(map.get("original")));
+                biomeChanges.put(biomeId(change.worldName, change.x, change.y, change.z), change);
+            } catch (RuntimeException ignored) {
+                plugin.getLogger().warning("Skipped one invalid saved biome-change entry.");
+            }
+        }
 
         for (Map<?, ?> map : data.getMapList("changes")) {
             try {
@@ -258,6 +335,17 @@ public final class WinterManager {
         data.set("winter-worlds", new ArrayList<>(winterWorlds));
         data.set("thawing-worlds", new ArrayList<>(thawingWorlds));
         data.set("infinite-snowfall-worlds", new ArrayList<>(infiniteSnowfallWorlds));
+        List<Map<String, Object>> savedBiomes = new ArrayList<>();
+        for (BiomeChange biome : biomeChanges.values()) {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("world", biome.worldName);
+            map.put("x", biome.x);
+            map.put("y", biome.y);
+            map.put("z", biome.z);
+            map.put("original", biome.originalBiome);
+            savedBiomes.add(map);
+        }
+        data.set("biome-changes", savedBiomes);
         List<Map<String, Object>> serialized = new ArrayList<>();
         for (Change change : changes.values()) {
             Map<String, Object> map = new LinkedHashMap<>();
@@ -277,6 +365,10 @@ public final class WinterManager {
         }
     }
 
+    private String biomeId(String world, int x, int y, int z) {
+        return key(world) + "|biome|" + x + "|" + y + "|" + z;
+    }
+
     private String id(String world, int x, int y, int z) {
         return key(world) + "|" + x + "|" + y + "|" + z;
     }
@@ -290,6 +382,19 @@ public final class WinterManager {
         if (thawTask != null) thawTask.cancel();
         if (snowfallTask != null) snowfallTask.cancel();
         saveData();
+    }
+
+    private static final class BiomeChange {
+        private final String worldName;
+        private final int x, y, z;
+        private final String originalBiome;
+        private BiomeChange(String worldName, int x, int y, int z, String originalBiome) {
+            this.worldName = worldName;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.originalBiome = originalBiome;
+        }
     }
 
     private static final class Change {
