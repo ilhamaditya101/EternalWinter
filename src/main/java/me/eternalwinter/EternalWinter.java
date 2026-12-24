@@ -12,7 +12,7 @@ public final class EternalWinter extends JavaPlugin {
         WinterCommand command = new WinterCommand(this, winterManager);
         getCommand("winter").setExecutor(command);
         getCommand("winter").setTabCompleter(command);
-        getLogger().info("EternalWinter enabled for Paper 1.20.1.");
+        getLogger().info("EternalWinter enabled.");
     }
 
     @Override

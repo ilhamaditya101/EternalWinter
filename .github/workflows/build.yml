@@ -2,27 +2,43 @@ name: Build EternalWinter
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "update/paper-1.21.11" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
   build:
+    name: Paper ${{ matrix.minecraft }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - minecraft: "1.20.1"
+            java: "17"
+            profile: "paper-1.20.1"
+            artifact: "EternalWinter-1.20.1"
+            jar: "EternalWinter-1.20.1.jar"
+          - minecraft: "1.21.11"
+            java: "21"
+            profile: "paper-1.21.11"
+            artifact: "EternalWinter-1.21.11"
+            jar: "EternalWinter-1.21.11.jar"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Set up Java 17
+      - name: Set up Java ${{ matrix.java }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: ${{ matrix.java }}
           cache: maven
-      - name: Build with Maven
-        run: mvn -B package --file pom.xml
+      - name: Build Paper ${{ matrix.minecraft }}
+        run: mvn -B -P${{ matrix.profile }} clean package
       - name: Upload plugin JAR
         uses: actions/upload-artifact@v4
         with:
-          name: EternalWinter-1.20.1
-          path: target/EternalWinter-1.20.1.jar
+          name: ${{ matrix.artifact }}
+          path: target/${{ matrix.jar }}
+          if-no-files-found: error
