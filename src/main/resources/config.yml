@@ -1,14 +1,18 @@
-# EternalWinter - Paper 1.21.11
-# Only already-loaded chunks are sampled. The plugin does not force-load chunks.
-winter:
-  # Number of surface columns sampled per enabled world per cycle.
-  columns-per-cycle: 24
-  # How often the plugin samples loaded chunks (ticks; 20 ticks = 1 second).
-  cycle-ticks: 60
-  # Number of recorded block changes restored per thaw cycle.
-  thaw-blocks-per-cycle: 80
-  thaw-cycle-ticks: 20
-  # Freeze exposed source water found at the surface.
-  freeze-surface-water: true
-  # Add snow only above solid blocks when the target block is air.
-  place-snow: true
+# EternalWinter - shared configuration for Paper 1.20.1 and 1.21.11
+biome:
+  # Biome applied to the surface columns. Namespaced biome keys are accepted.
+  target: "minecraft:snowy_plains"
+
+  # Maximum chunks processed per server tick. Keep low on busy servers.
+  chunks-per-tick: 1
+
+  # Only already-loaded chunks are processed; the plugin never force-loads chunks.
+  player-bubble:
+    enabled: true
+    # Radius in chunks around each player in an enabled winter world.
+    radius-chunks: 4
+
+weather:
+  # Infinite snowfall can be enabled per world with /winter snowfall infinite on.
+  # The setting is persisted in the SQLite database.
+  keep-storm-alive: true
