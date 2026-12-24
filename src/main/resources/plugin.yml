@@ -1,13 +1,13 @@
 name: EternalWinter
-version: 1.1.0
+version: 1.2.0
 main: me.eternalwinter.EternalWinter
-api-version: '1.21.11'
+api-version: '${plugin.api-version}'
 author: ilhamaditya101
-description: Per-world winter and safe gradual thaw for Paper 1.21.11.
+description: Per-world winter and safe gradual thaw for Paper.
 commands:
   winter:
     description: Manage EternalWinter per world.
-    usage: /winter <on|off|world|targetworld|status>
+    usage: /winter <on|off|world|targetworld|status|snowfall>
     permission: eternalwinter.admin
 permissions:
   eternalwinter.admin:
