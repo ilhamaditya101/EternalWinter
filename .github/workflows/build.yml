@@ -2,7 +2,7 @@ name: Build EternalWinter
 
 on:
   push:
-    branches: [ "main", "update/paper-1.21.11" ]
+    branches: [ "main", "update/paper-1.21.11", "winter-v2/christmasseason-core" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
