@@ -1,4 +1,4 @@
-# EternalWinter - Paper 1.20.1
+# EternalWinter - Paper 1.21.11
 # Only already-loaded chunks are sampled. The plugin does not force-load chunks.
 winter:
   # Number of surface columns sampled per enabled world per cycle.
