@@ -17,6 +17,7 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.*;
 
 public final class WinterManager implements Listener {
@@ -32,6 +33,8 @@ public final class WinterManager implements Listener {
     private BukkitTask winterTask;
     private BukkitTask thawTask;
     private BukkitTask snowfallTask;
+    private BukkitTask dataSaveTask;
+    private final AtomicLong saveRevision = new AtomicLong();
 
     public WinterManager(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -328,11 +331,21 @@ public final class WinterManager implements Listener {
         }
     }
 
+    /**
+     * Debounce disk writes. Snapshot Bukkit-owned collections on the server thread,
+     * then serialize and write a detached YamlConfiguration asynchronously.
+     */
     private void saveData() {
-        data.set("winter-worlds", new ArrayList<>(winterWorlds));
-        data.set("thawing-worlds", new ArrayList<>(thawingWorlds));
-        data.set("infinite-snowfall-worlds", new ArrayList<>(infiniteSnowfallWorlds));
-        List<Map<String, Object>> savedBiomes = new ArrayList<>();
+        if (dataSaveTask != null) dataSaveTask.cancel();
+        dataSaveTask = Bukkit.getScheduler().runTaskLater(plugin, this::saveDataAsync, 20L);
+    }
+
+    private void saveDataAsync() {
+        final long revision = saveRevision.incrementAndGet();
+        final List<String> winterSnapshot = new ArrayList<>(winterWorlds);
+        final List<String> thawSnapshot = new ArrayList<>(thawingWorlds);
+        final List<String> snowfallSnapshot = new ArrayList<>(infiniteSnowfallWorlds);
+        final List<Map<String, Object>> biomeSnapshot = new ArrayList<>(biomeChanges.size());
         for (BiomeChange biome : biomeChanges.values()) {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("world", biome.worldName);
@@ -340,10 +353,9 @@ public final class WinterManager implements Listener {
             map.put("y", biome.y);
             map.put("z", biome.z);
             map.put("original", biome.originalBiome);
-            savedBiomes.add(map);
+            biomeSnapshot.add(map);
         }
-        data.set("biome-changes", savedBiomes);
-        List<Map<String, Object>> serialized = new ArrayList<>();
+        final List<Map<String, Object>> blockSnapshot = new ArrayList<>(changes.size());
         for (Change change : changes.values()) {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("world", change.worldName);
@@ -352,14 +364,23 @@ public final class WinterManager implements Listener {
             map.put("z", change.z);
             map.put("original", change.originalType);
             map.put("placed", change.placedType);
-            serialized.add(map);
+            blockSnapshot.add(map);
         }
-        data.set("changes", serialized);
-        try {
-            data.save(dataFile);
-        } catch (IOException ex) {
-            plugin.getLogger().severe("Could not save data.yml: " + ex.getMessage());
-        }
+
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            if (revision != saveRevision.get()) return;
+            YamlConfiguration snapshot = new YamlConfiguration();
+            snapshot.set("winter-worlds", winterSnapshot);
+            snapshot.set("thawing-worlds", thawSnapshot);
+            snapshot.set("infinite-snowfall-worlds", snowfallSnapshot);
+            snapshot.set("biome-changes", biomeSnapshot);
+            snapshot.set("changes", blockSnapshot);
+            try {
+                snapshot.save(dataFile);
+            } catch (IOException ex) {
+                plugin.getLogger().severe("Could not save data.yml: " + ex.getMessage());
+            }
+        });
     }
 
     private String biomeId(String world, int x, int y, int z) {
@@ -378,7 +399,8 @@ public final class WinterManager implements Listener {
         if (winterTask != null) winterTask.cancel();
         if (thawTask != null) thawTask.cancel();
         if (snowfallTask != null) snowfallTask.cancel();
-        saveData();
+        if (dataSaveTask != null) dataSaveTask.cancel();
+        saveDataAsync();
     }
 
     private static final class BiomeChange {
