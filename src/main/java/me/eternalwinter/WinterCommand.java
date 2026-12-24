@@ -109,7 +109,8 @@ public final class WinterCommand implements CommandExecutor, TabCompleter {
         String normalized = action.toLowerCase(Locale.ROOT);
         if (normalized.equals("on")) {
             manager.enable(world);
-            sender.sendMessage(ChatColor.AQUA + "Winter enabled in world " + ChatColor.WHITE + world.getName() + ChatColor.AQUA + ".");
+            sender.sendMessage(ChatColor.AQUA + "Winter enabled in " + ChatColor.WHITE + world.getName()
+                    + ChatColor.AQUA + ". Loaded chunks will convert gradually as players explore.");
             return true;
         }
         if (normalized.equals("off")) {
