@@ -76,7 +76,7 @@ final class BiomeSnapshotStore {
     }
 
     CompletableFuture<List<Snapshot>> loadChunk(String world, int chunkX, int chunkZ) {
-        return ready.thenApplyAsync(() -> {
+        return ready.thenApplyAsync(ignored -> {
             List<Snapshot> result = new ArrayList<>();
             String sql = "SELECT x,y,z,biome FROM biome_snapshots WHERE world=? AND (x >> 4)=? AND (z >> 4)=?";
             try (PreparedStatement statement = connection.prepareStatement(sql)) {
