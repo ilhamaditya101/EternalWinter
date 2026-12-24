@@ -32,11 +32,13 @@ public final class WinterManager implements Listener {
     private BukkitTask processorTask;
     private BukkitTask playerScanTask;
     private BukkitTask weatherTask;
+    private BackgroundChunkScanner backgroundScanner;
     private volatile boolean ready;
 
     public WinterManager(JavaPlugin plugin) {
         this.plugin = plugin;
         this.store = new BiomeSnapshotStore(plugin);
+        this.backgroundScanner = new BackgroundChunkScanner(plugin, this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
 
         store.ready().thenCompose(ignored -> store.loadEnabledWorlds())
@@ -67,6 +69,18 @@ public final class WinterManager implements Listener {
         playerScanTask = Bukkit.getScheduler().runTaskTimer(plugin, this::scanPlayerBubbles, 40L, 40L);
         weatherTask = Bukkit.getScheduler().runTaskTimer(plugin, this::maintainWeather, 20L, 20L);
     }
+
+    void enqueueForScan(Chunk chunk) { enqueue(chunk); }
+
+    boolean isChunkBusy(String worldName, int x, int z) {
+        String id = chunkId(key(worldName), x, z);
+        return queued.contains(id) || processing.contains(id);
+    }
+
+    public void setScanRadius(World world, int radius) { backgroundScanner.setRadius(world, radius); }
+    public void startScan(World world) { backgroundScanner.start(world); }
+    public void pauseScan() { backgroundScanner.pause(); }
+    public String scanStatus() { return backgroundScanner.status(); }
 
     public boolean isWinter(String worldName) {
         return winterWorlds.contains(key(worldName));
@@ -311,6 +325,7 @@ public final class WinterManager implements Listener {
         if (processorTask != null) processorTask.cancel();
         if (playerScanTask != null) playerScanTask.cancel();
         if (weatherTask != null) weatherTask.cancel();
+        if (backgroundScanner != null) backgroundScanner.shutdown();
         store.close();
     }
 
