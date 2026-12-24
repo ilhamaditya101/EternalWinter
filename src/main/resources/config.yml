@@ -16,3 +16,13 @@ weather:
   # Infinite snowfall can be enabled per world with /winter snowfall infinite on.
   # The setting is persisted in the SQLite database.
   keep-storm-alive: true
+
+# Background scan settings. Runtime progress is persisted in this file.
+scan:
+  # Radius in blocks from the world's spawn. 2000 means a 4000 x 4000 block square.
+  radius-blocks: 2000
+  active: false
+  world: ""
+  cursor: 0
+  center-chunk-x: 0
+  center-chunk-z: 0
