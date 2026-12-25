@@ -78,6 +78,8 @@ public final class WinterManager implements Listener {
     }
 
     public void setScanRadius(World world, int radius) { backgroundScanner.setRadius(world, radius); }
+    public void setSpreadInterval(int seconds) { backgroundScanner.setIntervalSeconds(seconds); }
+    public int getSpreadInterval() { return backgroundScanner.getIntervalSeconds(); }
     public void startScan(World world) { backgroundScanner.start(world); }
     public void pauseScan() { backgroundScanner.pause(); }
     public String scanStatus() { return backgroundScanner.status(); }
