@@ -37,6 +37,25 @@ public final class WinterCommand implements CommandExecutor, TabCompleter {
         }
 
         String action = args[0].toLowerCase(Locale.ROOT);
+        if (action.equals("spread")) {
+            if (args.length != 2) {
+                sender.sendMessage(ChatColor.RED + "Usage: /" + label + " spread <seconds>");
+                return true;
+            }
+            int seconds;
+            try { seconds = Integer.parseInt(args[1]); }
+            catch (NumberFormatException ex) {
+                sender.sendMessage(ChatColor.RED + "Seconds must be a whole number.");
+                return true;
+            }
+            if (seconds < 1 || seconds > 3600) {
+                sender.sendMessage(ChatColor.RED + "Interval must be between 1 and 3600 seconds.");
+                return true;
+            }
+            manager.setSpreadInterval(seconds);
+            sender.sendMessage(ChatColor.AQUA + "Biome spread interval set to " + seconds + " second(s).");
+            return true;
+        }
         if (action.equals("scan")) {
             if (args.length == 1 || args[1].equalsIgnoreCase("status")) {
                 sender.sendMessage(ChatColor.AQUA + "Winter scan: " + ChatColor.WHITE + manager.scanStatus());
@@ -185,13 +204,15 @@ public final class WinterCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(ChatColor.WHITE + "/" + label + " world on|off " + ChatColor.GRAY + "- current world");
         sender.sendMessage(ChatColor.WHITE + "/" + label + " targetworld <world> on|off " + ChatColor.GRAY + "- named world");
         sender.sendMessage(ChatColor.WHITE + "/" + label + " status [world]");
+        sender.sendMessage(ChatColor.WHITE + "/" + label + " spread <seconds> " + ChatColor.GRAY + "- biome spread interval");
         sender.sendMessage(ChatColor.WHITE + "/" + label + " scan radius <blocks> | start | pause | status");
         sender.sendMessage(ChatColor.WHITE + "/" + label + " snowfall infinite on|off " + ChatColor.GRAY + "- current world");
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) return filter(Arrays.asList("on", "off", "world", "targetworld", "status", "snowfall", "scan"), args[0]);
+        if (args.length == 1) return filter(Arrays.asList("on", "off", "world", "targetworld", "status", "snowfall", "scan", "spread"), args[0]);
+        if (args.length == 2 && args[0].equalsIgnoreCase("spread")) return filter(Arrays.asList("1", "2", "5", "10", "30"), args[1]);
         if (args.length == 2 && args[0].equalsIgnoreCase("scan")) return filter(Arrays.asList("radius", "start", "pause", "status"), args[1]);
         if (args.length == 3 && args[0].equalsIgnoreCase("scan") && args[1].equalsIgnoreCase("radius")) return filter(Arrays.asList("500", "1000", "2000", "4000"), args[2]);
         if (args.length == 2 && args[0].equalsIgnoreCase("snowfall")) return filter(Arrays.asList("infinite"), args[1]);
