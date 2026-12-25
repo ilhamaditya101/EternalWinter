@@ -8,6 +8,13 @@ public final class EternalWinter extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        // Merge new defaults without overwriting existing user configuration values.
+        org.bukkit.configuration.file.YamlConfiguration defaults =
+                org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
+                        new java.io.InputStreamReader(getResource("config.yml"), java.nio.charset.StandardCharsets.UTF_8));
+        getConfig().setDefaults(defaults);
+        getConfig().options().copyDefaults(true);
+        saveConfig();
         winterManager = new WinterManager(this);
         WinterCommand command = new WinterCommand(this, winterManager);
         getCommand("winter").setExecutor(command);
