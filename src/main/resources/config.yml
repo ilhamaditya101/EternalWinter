@@ -3,6 +3,10 @@ biome:
   # Biome applied to the surface columns. Namespaced biome keys are accepted.
   target: "minecraft:snowy_plains"
 
+  # Biome background scan interval in seconds (1-3600). Lower is faster.
+  spread:
+    interval-seconds: 1
+
   # Maximum chunks processed per server tick. Keep low on busy servers.
   chunks-per-tick: 1
 
