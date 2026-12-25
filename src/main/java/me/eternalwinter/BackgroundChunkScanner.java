@@ -9,7 +9,8 @@ import org.bukkit.scheduler.BukkitTask;
 final class BackgroundChunkScanner {
     private final JavaPlugin plugin;
     private final WinterManager manager;
-    private final BukkitTask task;
+    private BukkitTask task;
+    private int intervalSeconds;
     private boolean active;
     private String worldName;
     private int radiusBlocks;
@@ -31,8 +32,24 @@ final class BackgroundChunkScanner {
         this.cursor = Math.max(0, plugin.getConfig().getInt("scan.cursor", 0));
         this.centerChunkX = plugin.getConfig().getInt("scan.center-chunk-x", 0);
         this.centerChunkZ = plugin.getConfig().getInt("scan.center-chunk-z", 0);
-        this.task = org.bukkit.Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
+        this.intervalSeconds = Math.max(1, Math.min(3600, plugin.getConfig().getInt("biome.spread.interval-seconds", 1)));
+        scheduleTask();
     }
+
+    private void scheduleTask() {
+        if (task != null) task.cancel();
+        long ticks = intervalSeconds * 20L;
+        task = org.bukkit.Bukkit.getScheduler().runTaskTimer(plugin, this::tick, ticks, ticks);
+    }
+
+    void setIntervalSeconds(int seconds) {
+        intervalSeconds = Math.max(1, Math.min(3600, seconds));
+        plugin.getConfig().set("biome.spread.interval-seconds", intervalSeconds);
+        plugin.saveConfig();
+        scheduleTask();
+    }
+
+    int getIntervalSeconds() { return intervalSeconds; }
 
     void setRadius(World world, int radius) {
         this.radiusBlocks = Math.max(0, Math.min(radius, 30000));
@@ -136,6 +153,6 @@ final class BackgroundChunkScanner {
     void shutdown() {
         // Preserve the active flag so an in-progress scan resumes after the next server startup.
         saveState();
-        task.cancel();
+        if (task != null) task.cancel();
     }
 }
