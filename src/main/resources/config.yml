@@ -1,13 +1,17 @@
 # EternalWinter - Paper 1.20.1
-# Only already-loaded chunks are sampled. The plugin does not force-load chunks.
+# Winter only samples already-loaded chunks. Thaw may load existing chunks (see below).
 winter:
   # Number of surface columns sampled per enabled world per cycle.
   columns-per-cycle: 24
   # How often the plugin samples loaded chunks (ticks; 20 ticks = 1 second).
   cycle-ticks: 60
-  # Number of recorded block changes restored per thaw cycle.
-  thaw-blocks-per-cycle: 80
-  thaw-cycle-ticks: 20
+  # Milliseconds per tick spent restoring blocks. Higher = faster thaw, more lag risk.
+  thaw-ms-per-tick: 10
+  # Also thaw chunks no player is near (loaded in the background, never generated).
+  thaw-load-unloaded-chunks: true
+  thaw-max-chunk-loads: 4
+  # How often tracked blocks are written to data.yml.
+  autosave-seconds: 30
   # Freeze exposed source water found at the surface.
   freeze-surface-water: true
   # Add snow only above solid blocks when the target block is air.
